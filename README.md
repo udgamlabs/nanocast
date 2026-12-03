@@ -45,9 +45,9 @@ steps on the CPU (7 to 12 seconds on a Mac mini) and prints the storm's lowest p
 ```text
 NanoCast-40M: start 2022-09-25 00:00 UTC, 40 steps of 6 h
 Hurricane Ian, lowest sea-level pressure in the Gulf box (hPa):
-  +  24 h  NanoCast  1003.7   ERA5  1001.5
-  +  72 h  NanoCast   996.1   ERA5   992.0
-  + 120 h  NanoCast   997.2   ERA5   993.0
+  + 24 h  NanoCast  1003.7   ERA5  1001.5
+  + 72 h  NanoCast   996.1   ERA5   992.0
+  +120 h  NanoCast   997.2   ERA5   993.0
 ```
 
 `--start FILE --time 2026-12-02T00:00` runs from your own start (for example one made by `src/gfs_snapshot.py`),
