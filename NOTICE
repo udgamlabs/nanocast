@@ -1,0 +1,20 @@
+NanoCast-40M
+Copyright 2026 Udgam Labs
+
+The model weights and code are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Training data, normalization statistics, static fields and the sample start in this repository
+(samples/, static_240x121.bin, stats.json) are derived from ERA5:
+
+  Generated using Copernicus Climate Change Service information (2026).
+  Neither the European Commission nor ECMWF is responsible for any use that may be made of the
+  Copernicus information or data it contains.
+
+  Hersbach, H. et al. (2020): The ERA5 global reanalysis. Q. J. R. Meteorol. Soc. 146, 1999-2049.
+  ERA5 data are made available by the Copernicus Climate Change Service under the CC-BY-4.0 licence.
+
+ERA5 was read at 1.5 degrees from the WeatherBench 2 archive (Rasp et al., 2024, "WeatherBench 2: A
+benchmark for the next generation of data-driven global weather models", JAMES).
+
+The live starting state used by the web demo comes from the NOAA Global Forecast System (GFS) analysis,
+which is published by NOAA as public data.
