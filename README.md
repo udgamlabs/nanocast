@@ -110,9 +110,47 @@ GFS starts work but are not ERA5, and we have not yet scored forecasts from them
 - `src/physics.py`: channels, storage units, sunlight and latitude weights.
 - `src/data_prep.py`: downloads ERA5 at 1.5° from the WeatherBench 2 archive and builds the training arrays (about
   168 GB).
+- `src/train.py`: the training script (one-step updates, then the rollout curriculum); it also fine-tunes the released
+  weights.
+- `src/checkpoint.py`: loads either the released `nanocast_40m.safetensors` or a `.pt` checkpoint from `train.py`.
 - `src/eval_wb2.py`: scores a checkpoint on a held-out year (00 and 12 UTC starts, 40 steps, latitude-weighted RMSE and
   anomaly correlation against ERA5).
 - `src/export_onnx.py`: exports a checkpoint to float16 ONNX and checks it against PyTorch.
+
+### Fine-tuning
+
+The PyTorch weights are on Hugging Face as `nanocast_40m.safetensors` (159.5 MB, float32, the EMA weights the ONNX file
+was exported from). `src/train.py` is the script NanoCast was trained with; started from those weights, it fine-tunes
+them, for example on recent years or with a longer rollout.
+
+```bash
+pip install -r requirements-train.txt
+hf download udgamlabs/NanoCast-40M nanocast_40m.safetensors stats.json --local-dir released
+
+# ERA5 at 1.5° for the period you want (2021 here: about 3.8 GB)
+python src/data_prep.py --res 240x121 --levels 8 --start-date 2021-01-01T00:00 --end-date 2021-12-31T18:00 \
+  --train-end 2021-12-31T18:00 --out data_2021 --skip-clim
+
+# One-step updates, then a short rollout curriculum (K:steps:learning rate[:batch])
+python src/train.py --data-dir data_2021 --out-dir runs/ft --init-from released/nanocast_40m.safetensors \
+  --stats-from released --two-step --batch-size 8 --lr 3e-5 --stage1-steps 5000 \
+  --curriculum "2:1000:2e-5,4:1000:1e-5" --val-year 2021 --load-in-ram
+
+# Back to float16 ONNX for the browser or ONNX Runtime
+python src/export_onnx.py --ckpt runs/ft/milestones/rollout_k4_g7000.pt --out runs/ft/nanocast_ft_fp16.onnx
+```
+
+- Keep `--stats-from released`: the weights expect inputs normalised with the pretraining statistics, not ones computed
+  from your period. Keep `--two-step`: the model reads the state at t and at t − 6 h.
+- `train.py` writes `final_ema.safetensors` and step-numbered `.pt` checkpoints; `export_onnx.py` and `eval_wb2.py`
+  (with `--stats-from released`) take either format.
+- Choose a validation year you don't train on if you want an honest check; score on a held-out year with `eval_wb2.py`.
+- If you publish a fine-tuned model, set `base_model: udgamlabs/NanoCast-40M` in its model card, so it links back.
+
+What we checked [MEASURED, 5 Dec 2026, Mac mini, Apple GPU]: the safetensors weights exported with `export_onnx.py`
+give the released ONNX file byte for byte (same SHA-256); 40 fine-tuning updates on six days of January 2022 ran in
+about 25 seconds, and the day-1 error before them (Z500 about 58 m²/s²) matches the published score. We have not run a
+full fine-tune.
 
 ## Results
 
@@ -152,7 +190,8 @@ SHA-256:
 
 ```text
 44368d8b2ea683d1401fd2cc68ad5a183d36741374f87eb77224246702e12df7  nanocast_40m_fp16.onnx
-eea3d2eebc7b7aef66fd884689ddff8f36598f56bfb5ba56c08274cb1273eafd  config.json
+b62d7159f2fa786cae21dfc5e14836e6df89d9f4c7f45d94f5788db4c9741d34  nanocast_40m.safetensors
+fe7c4f1d804a248d8f930acefde2950a3b309d6f73fc2b0e0f2d4d7e66e6f2ca  config.json
 95ccda2acc8d2ec90ca631a497503d15f0c297b0e142e8b68c0d68b29bacb8d8  stats.json
 fe94026abb1a71efc7608295ea8d5ab610936aa1528bc0b1acc78ce52628f9ec  static_240x121.bin
 4638b0590732c7229d0aa1aa00ad12f114126e7be40416cab2bbc23006425382  samples/ian_2022-09-25T00Z.bin

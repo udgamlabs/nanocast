@@ -7,6 +7,7 @@ import onnxruntime as ort
 import torch
 import torch.nn as nn
 
+from checkpoint import load_checkpoint
 from model import build_model
 from physics import N_FORC, make_schema
 
@@ -22,11 +23,11 @@ class TwoStepExportWrapper(nn.Module):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ckpt", required=True)
+    ap.add_argument("--ckpt", required=True, help="nanocast_40m.safetensors or a .pt checkpoint from train.py")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
+    ck = load_checkpoint(args.ckpt)
     targs = ck["args"]
     meta = ck["meta"]
     schema = make_schema(meta["levels"])

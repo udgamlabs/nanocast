@@ -1,0 +1,13 @@
+# Training, fine-tuning, scoring and export (src/). The browser and ONNX examples need only examples/requirements.txt.
+torch>=2.3
+safetensors
+numpy
+xarray
+zarr
+dask
+fsspec
+aiohttp
+requests
+onnx
+onnxruntime
+huggingface_hub

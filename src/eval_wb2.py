@@ -12,6 +12,7 @@ import time
 import numpy as np
 import torch
 
+from checkpoint import load_checkpoint, load_stats
 from model import build_model
 from physics import compute_toa_solar_np, make_schema
 
@@ -33,11 +34,11 @@ def build_clim_lookup(clim_z, timestamps_s: np.ndarray):
 
 
 @torch.no_grad()
-def evaluate_year(ckpt_path: str, data_dir: str, year: int, batch_size: int = 32, max_inits: int = 0):
+def evaluate_year(ckpt_path: str, data_dir: str, year: int, batch_size: int = 32, max_inits: int = 0, stats_from: str = ""):
     device = torch.device("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
     amp_dtype = torch.bfloat16 if (device.type == "cuda" and torch.cuda.is_bf16_supported()) else torch.float16
 
-    ck = torch.load(ckpt_path, map_location=device, weights_only=False)
+    ck = load_checkpoint(ckpt_path, map_location=device)
     train_args = ck["args"]
     two_step = bool(train_args.get("two_step", False))
     with open(os.path.join(data_dir, "meta.json")) as f:
@@ -47,7 +48,7 @@ def evaluate_year(ckpt_path: str, data_dir: str, year: int, batch_size: int = 32
     h, w, n_steps = meta["h"], meta["w"], meta["n_steps"]
 
     static_z = np.load(os.path.join(data_dir, "static.npz"))
-    stats_z = np.load(os.path.join(data_dir, "stats.npz"))
+    stats_z = load_stats(data_dir, stats_from)
     clim_z = np.load(os.path.join(data_dir, "clim.npz"))
     timestamps_s = np.load(os.path.join(data_dir, "timestamps_s.npy"))
 
@@ -182,7 +183,8 @@ def evaluate_year(ckpt_path: str, data_dir: str, year: int, batch_size: int = 32
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ckpt", required=True)
+    ap.add_argument("--ckpt", required=True, help="nanocast_40m.safetensors or a .pt checkpoint from train.py")
+    ap.add_argument("--stats-from", default="", help="folder with the released stats.json (use with the released weights)")
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--year", type=int, default=2020)
     ap.add_argument("--batch-size", type=int, default=32)
@@ -190,7 +192,7 @@ def main():
     ap.add_argument("--out", type=str, default="")
     args = ap.parse_args()
 
-    res = evaluate_year(args.ckpt, args.data_dir, args.year, args.batch_size, args.max_inits)
+    res = evaluate_year(args.ckpt, args.data_dir, args.year, args.batch_size, args.max_inits, args.stats_from)
     print(json.dumps(res, indent=2))
     if args.out:
         with open(args.out, "w") as f:

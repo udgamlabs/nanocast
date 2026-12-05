@@ -147,6 +147,7 @@ def main():
     ap.add_argument("--res", choices=["64x32", "240x121"], default="64x32")
     ap.add_argument("--levels", type=int, choices=[5, 8], default=5)
     ap.add_argument("--start-year", type=int, default=1979)
+    ap.add_argument("--start-date", type=str, default="", help="start at this time instead, e.g. 2022-01-01T00:00 (for a fine-tuning window)")
     ap.add_argument("--end-date", type=str, default="2023-01-10T18:00")
     ap.add_argument("--train-end", type=str, default="2019-12-31T18:00")
     ap.add_argument("--out", type=str, required=True)
@@ -162,7 +163,7 @@ def main():
     ds = xr.open_zarr(cfg["era5"], consolidated=True)
 
     all_times = ds["time"].values
-    t_start = np.datetime64(f"{args.start_year}-01-01T00:00:00")
+    t_start = np.datetime64(args.start_date) if args.start_date else np.datetime64(f"{args.start_year}-01-01T00:00:00")
     t_end = np.datetime64(args.end_date)
     sel_idx = np.where((all_times >= t_start) & (all_times <= t_end))[0]
     i0, i1 = int(sel_idx[0]), int(sel_idx[-1]) + 1
