@@ -273,7 +273,7 @@ def main():
         model.load_state_dict({k: v.to(device) for k, v in sd.items()})
         print(f"Initialised from {args.init_from}", flush=True)
     elif args.resume:
-        ck = torch.load(args.resume, map_location=device, weights_only=False)
+        ck = torch.load(args.resume, map_location=device, weights_only=True)
         sd = ck["ema"] if "ema" in ck else ck["model"]
         model.load_state_dict({k: v.to(device) for k, v in sd.items()})
         print(f"Resumed weights from {args.resume}", flush=True)

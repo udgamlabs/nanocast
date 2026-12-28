@@ -21,6 +21,32 @@ const BASE = new URLSearchParams(location.search).get("base") || HF;
 // If that cannot be reached, the page falls back to the snapshot bundled next to it (data/live/).
 const LIVE = new URLSearchParams(location.search).get("live") || "https://udgamlabs.com/api/nanocast/live/";
 const STATE_BYTES = 2 * 44 * 121 * 240 * 2;
+
+// SHA-256 of each released file, copied from this repository's README ("Files and checksums"). Checked
+// after every fetch below so a corrupted or tampered file is caught before it reaches the model, instead
+// of silently feeding bad weights or bad statistics into the forecast.
+const SHA256 = {
+  "nanocast_40m_fp16.onnx": "44368d8b2ea683d1401fd2cc68ad5a183d36741374f87eb77224246702e12df7",
+  "config.json": "fe7c4f1d804a248d8f930acefde2950a3b309d6f73fc2b0e0f2d4d7e66e6f2ca",
+  "stats.json": "95ccda2acc8d2ec90ca631a497503d15f0c297b0e142e8b68c0d68b29bacb8d8",
+  "static_240x121.bin": "fe94026abb1a71efc7608295ea8d5ab610936aa1528bc0b1acc78ce52628f9ec",
+};
+
+async function sha256Hex(buf) {
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Verifies an ArrayBuffer against this repository's published SHA-256 for name; files with no published
+// hash here (e.g. served from a custom ?base=) pass through unchecked.
+async function verifyHash(buf, name) {
+  const expected = SHA256[name];
+  if (!expected) return;
+  const actual = await sha256Hex(buf);
+  if (actual !== expected) {
+    throw new Error("" + name + ": SHA-256 mismatch (expected " + expected + ", got " + actual + ")");
+  }
+}
 // Storm replays and the bundled live snapshot: next to the page in the Space; the GitHub copy of the page reads them
 // from the Space (set in index.html) so the repository stays small.
 const DATA = document.querySelector('meta[name="nanocast-data"]')?.content || "./";
@@ -774,21 +800,29 @@ async function initWebGPUAndModel() {
     // config.json first: it is the file Hugging Face counts as a download, and it names the other files.
     const cfgResp = await fetch(BASE + "config.json", { credentials: "omit" });
     if (!cfgResp.ok) throw new Error(`config.json: HTTP ${cfgResp.status}`);
-    const cfg = await cfgResp.json();
+    const cfgBuf = await cfgResp.arrayBuffer();
+    await verifyHash(cfgBuf, "config.json");
+    const cfg = JSON.parse(new TextDecoder().decode(cfgBuf));
     const [statsResp, stResp] = await Promise.all([
       fetch(BASE + cfg.stats_file, { credentials: "omit" }),
       fetch(BASE + cfg.static_file, { credentials: "omit" }),
     ]);
     if (!statsResp.ok || !stResp.ok) throw new Error("stats or static fields missing");
-    stats = await statsResp.json();
-    const f32 = new Float32Array(await stResp.arrayBuffer());
+    const statsBuf = await statsResp.arrayBuffer();
+    const stBuf = await stResp.arrayBuffer();
+    await verifyHash(statsBuf, cfg.stats_file);
+    await verifyHash(stBuf, cfg.static_file);
+    stats = JSON.parse(new TextDecoder().decode(statsBuf));
+    const f32 = new Float32Array(stBuf);
     const N = H * W;
     staticFields = { orog: f32.subarray(0, N), lsm: f32.subarray(N, 2 * N) };
 
     pillModel.innerHTML = `Model: <strong>downloading 80 MB</strong>`;
     const modelResp = await fetch(BASE + cfg.model_file, { credentials: "omit" });
     if (!modelResp.ok) throw new Error(`model: HTTP ${modelResp.status}`);
-    const buf = new Uint8Array(await modelResp.arrayBuffer());
+    const modelBuf = await modelResp.arrayBuffer();
+    await verifyHash(modelBuf, cfg.model_file);
+    const buf = new Uint8Array(modelBuf);
     const mb = (buf.byteLength / 1e6).toFixed(1);
     pillModel.innerHTML = `Model: <strong>starting ${mb} MB</strong>`;
     const t0 = performance.now();

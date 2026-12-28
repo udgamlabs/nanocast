@@ -13,6 +13,7 @@ units, the state 6 h before the start time and then the state at the start time;
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import time
 
@@ -21,6 +22,27 @@ import onnxruntime as ort
 from huggingface_hub import hf_hub_download
 
 REPO = "udgamlabs/NanoCast-40M"
+
+# SHA-256 of each released file, copied from this repository's README ("Files and checksums"). Checked
+# after every download (or every read from --local) so a corrupted or tampered file is caught before it
+# reaches the model, instead of silently feeding bad weights or a bad start state into the forecast.
+HASHES = {
+    "nanocast_40m_fp16.onnx": "44368d8b2ea683d1401fd2cc68ad5a183d36741374f87eb77224246702e12df7",
+    "nanocast_40m.safetensors": "b62d7159f2fa786cae21dfc5e14836e6df89d9f4c7f45d94f5788db4c9741d34",
+    "config.json": "fe7c4f1d804a248d8f930acefde2950a3b309d6f73fc2b0e0f2d4d7e66e6f2ca",
+    "stats.json": "95ccda2acc8d2ec90ca631a497503d15f0c297b0e142e8b68c0d68b29bacb8d8",
+    "static_240x121.bin": "fe94026abb1a71efc7608295ea8d5ab610936aa1528bc0b1acc78ce52628f9ec",
+    "samples/ian_2022-09-25T00Z.bin": "4638b0590732c7229d0aa1aa00ad12f114126e7be40416cab2bbc23006425382",
+    "samples/ian_2022-09-25T00Z_era5_truth.bin": "bdef63907a83c909f054d2af1a311b075ea7b2f6c2563aab64f6cd2769ad891c",
+}
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def toa_solar(ts, lats, lons):
@@ -39,7 +61,16 @@ def toa_solar(ts, lats, lons):
 
 
 def get(name, local):
-    return f"{local}/{name}" if local else hf_hub_download(REPO, name)
+    path = f"{local}/{name}" if local else hf_hub_download(REPO, name)
+    expected = HASHES.get(name)
+    if expected is not None:
+        actual = sha256_file(path)
+        if actual != expected:
+            raise RuntimeError(
+                f"{name}: SHA-256 mismatch (expected {expected}, got {actual}) -- refusing to use a file "
+                "that does not match the checksum published in the README"
+            )
+    return path
 
 
 def main():
@@ -52,6 +83,8 @@ def main():
     ap.add_argument("--out", help="save the forecast (2 m temperature, 10 m wind, pressure, rain) to this .npz")
     ap.add_argument("--local", help="read the model files from this folder instead of Hugging Face")
     args = ap.parse_args()
+    if args.lat is not None and not (-90.0 <= args.lat <= 90.0):
+        ap.error(f"--lat must be between -90 and 90 (got {args.lat})")
 
     cfg = json.load(open(get("config.json", args.local)))
     stats = json.load(open(get(cfg["stats_file"], args.local)))

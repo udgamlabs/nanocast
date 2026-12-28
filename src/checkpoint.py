@@ -18,7 +18,7 @@ def load_checkpoint(path: str, map_location="cpu") -> dict:
         from safetensors.torch import load_file
 
         return {"ema": load_file(path, device=str(map_location)), "args": dict(RELEASED_ARGS), "meta": dict(RELEASED_META)}
-    return torch.load(path, map_location=map_location, weights_only=False)
+    return torch.load(path, map_location=map_location, weights_only=True)
 
 
 def load_stats(data_dir: str, stats_from: str = "") -> dict:
